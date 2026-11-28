@@ -56,3 +56,11 @@ async def empty_tables(client: httpx.AsyncClient) -> None:
 async def session(client: httpx.AsyncClient) -> dict:
     response = await client.post("/v1/sessions", json={"metadata": {"visit_ref": "V-1"}})
     return response.json()
+
+
+@pytest.fixture
+async def audio_source(client: httpx.AsyncClient, session: dict) -> dict:
+    response = await client.post(
+        f"/v1/sessions/{session['id']}/sources", json={"kind": "audio", "format": "audio/webm;codecs=opus"}
+    )
+    return response.json()

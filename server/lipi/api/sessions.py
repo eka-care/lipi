@@ -1,9 +1,10 @@
 import orjson
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
+from lipi.api.sources import to_source
 from lipi.core.errors import LipiError
-from lipi.store import sessions
+from lipi.store import sessions, sources
 from lipi.store.sessions import Session
 
 router = APIRouter(prefix="/v1/sessions")
@@ -41,8 +42,9 @@ async def create_session(body: SessionCreate | None = None) -> dict:
 
 
 @router.get("/{session_id}")
-async def get_session(session_id: str) -> dict:
+async def get_session(session_id: str, request: Request) -> dict:
     row = await sessions.get(session_id)
     if row is None:
         raise LipiError("session_not_found", 404, f"There is no session {session_id}.")
-    return to_session(row, [])
+    base_url = request.app.state.config.base_url
+    return to_session(row, [to_source(source, base_url) for source in await sources.list_for_session(session_id)])

@@ -68,3 +68,28 @@ async def test_create_session_with_client_session_id_over_50_characters_answers_
     assert response.status_code == 400
     assert_matches(response, "11-error")
     assert response.json()["error"]["code"] == "invalid_request"
+
+
+async def test_create_session_ignores_unknown_fields(client: httpx.AsyncClient) -> None:
+    """decision 25: unknown fields in a request body are ignored, not refused"""
+    response = await client.post("/v1/sessions", json={"metdata": {"visit_ref": "V-1"}})
+    assert response.status_code == 201
+    assert_matches(response, "06-session")
+    assert response.json()["metadata"] == {}
+
+
+async def test_create_session_without_body_answers_201(client: httpx.AsyncClient) -> None:
+    """decision 25: POST /v1/sessions with no body is the same as {}"""
+    response = await client.post("/v1/sessions")
+    assert response.status_code == 201
+    assert_matches(response, "06-session")
+
+
+async def test_two_sessions_may_share_a_client_session_id(client: httpx.AsyncClient) -> None:
+    """decision 25: client_session_id is not unique"""
+    first = await client.post("/v1/sessions", json={"client_session_id": "visit-42"})
+    second = await client.post("/v1/sessions", json={"client_session_id": "visit-42"})
+    assert (first.status_code, second.status_code) == (201, 201)
+    assert_matches(second, "06-session")
+    assert first.json()["id"] != second.json()["id"]
+    assert second.json()["client_session_id"] == "visit-42"

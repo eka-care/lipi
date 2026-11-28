@@ -15,3 +15,11 @@ SESSION_ID=$(echo "$SESSION" | python3 -c 'import json, sys; print(json.load(sys
 
 echo "== read it back"
 curl -sf "$BASE/v1/sessions/$SESSION_ID" | python3 -m json.tool
+
+echo "== add a chunked audio source"
+curl -sf -X POST "$BASE/v1/sessions/$SESSION_ID/sources" -H 'Content-Type: application/json' \
+  -d '{"kind": "audio", "input": "chunked", "format": "audio/webm;codecs=opus", "language_hints": ["en"]}' \
+  | python3 -m json.tool
+
+echo "== the session now lists it"
+curl -sf "$BASE/v1/sessions/$SESSION_ID" | python3 -c 'import json, sys; s = json.load(sys.stdin); print([(x["id"], x["status"]) for x in s["sources"]])'

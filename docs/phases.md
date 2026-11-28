@@ -17,7 +17,7 @@ One phase per session. The session reads `CLAUDE.md`, then its phase here, then 
 
 ## Phase 1 — a recording lands and is transcribed
 
-> **Status (2026-11-27, after Step 2)**
+> **Status (2026-11-28, after Step 3)**
 > - **Done:**
 >   - Step 1, the skeleton: config, db pool, `LipiError` and its handlers, ULIDs, `001_initial.sql`, app with request logging, discovery, compose, `env.example`, Makefile, conftest. Decisions 13–16.
 >   - Step 1 fixes:
@@ -39,12 +39,22 @@ One phase per session. The session reads `CLAUDE.md`, then its phase here, then 
 >     - `errors.no_route` turns only 404 and 405 into `invalid_request`; other HTTP errors keep their status.
 >
 >     Decision 25.
->   - `make lint` is clean and `make test` is green (15 tests). `make demo` prints discovery, creates a session and reads it back.
+>   - Step 3, audio sources:
+>     - Tests for decision 25: unknown fields ignored, no body, a shared `client_session_id`.
+>     - `store/sources.py` and `api/sources.py`: add, list and get audio sources, checked against discovery, with limits.
+>     - A `put` transport (`url_template` for chunked, `url` for file).
+>     - The session lists its sources.
+>
+>     Decision 26.
+>   - `make lint` is clean and `make test` is green (33 tests). `make demo` prints discovery, creates a session, adds an audio source and shows it on the session.
 > - **Deferred:**
 >   - Fake `agents.stt.transcribe` in conftest → Step 5, together with `agents/stt.py`.
 >   - echo provider extras → Step 5.
->   - `demo.sh` covers discovery and sessions; it grows with each step.
+>   - `demo.sh` covers discovery, sessions and audio sources; it grows with each step.
 >   - Decision 20 (optional duration) is to be revisited before Step 6.
+>   - No test yet for an archived session refusing a new source (`invalid_state`): archiving arrives in phase 3.
+>   - No test for the total-per-session limit: with audio the only kind, the audio limit (3) is always reached first.
+>   - The source limit check can be passed by two parallel requests (decision 26); revisit with background work in phase 2.
 > - **Open:** none.
 
 **Goal:** with `curl` and a folder of short audio files: create a session, start a recording, upload numbered chunks, end it, read the transcript.
@@ -83,7 +93,7 @@ One phase per session. The session reads `CLAUDE.md`, then its phase here, then 
 - `api/sessions.py`: `POST /v1/sessions` (body `metadata?`, `client_session_id?`; over 4 KB → `metadata_too_large`; `client_session_id` over 50 characters → `invalid_request`; not unique, decision 25); `GET /v1/sessions/{id}` (`session_not_found`); `to_session(row, sources)`.
 
 **Step 3 — Audio sources**
-- `store/sources.py`: `insert_audio`, `get`, `list_for_session`, `set_status`, `append_warning`, `set_transcript`; returns a `Source` dataclass.
+- `store/sources.py`: `insert_audio`, `get`, `list_for_session`, `count_for_session`; returns a `Source` dataclass. `set_status`, `append_warning` and `set_transcript` arrive with Steps 4–6 (decision 26).
 - `api/sources.py`: `POST …/sources` (`kind: audio`, `input`, `format`, `language_hints?`, `stt_model?`, `transports?`), validated against discovery (`invalid_source`, `kind_not_supported`, `source_limit_reached`), refused on an archived session (`invalid_state`); `GET …/sources`; `GET …/sources/{sid}`; `to_source(row, chunks)` with the `put` transport built from `LIPI_BASE_URL` and `chunks.received / expected / transcribed`.
 
 **Step 4 — Upload, bytes only**

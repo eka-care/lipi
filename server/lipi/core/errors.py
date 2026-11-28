@@ -1,8 +1,10 @@
 import logging
+from collections.abc import Sequence
 
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic_core import ErrorDetails
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 log = logging.getLogger("lipi")
@@ -30,13 +32,19 @@ async def render(request: Request, exc: LipiError) -> JSONResponse:
     return JSONResponse(_body(exc.code, exc.message, exc.details), status_code=exc.status)
 
 
+def describe(problems: Sequence[ErrorDetails]) -> str:
+    """One plain sentence per problem in a Pydantic error list, so the client can fix them all at once."""
+    sentences = []
+    for problem in problems:
+        if problem["type"] == "json_invalid":
+            return "The request body is not valid JSON."
+        field = ".".join(str(part) for part in problem["loc"] if part != "body")
+        sentences.append(f"{field}: {problem['msg']}." if field else f"{problem['msg']}.")
+    return " ".join(sentences)
+
+
 async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
-    first = exc.errors()[0]
-    if first["type"] == "json_invalid":
-        return JSONResponse(_body("invalid_request", "The request body is not valid JSON.", None), status_code=400)
-    field = ".".join(str(part) for part in first["loc"] if part != "body")
-    message = f"{field}: {first['msg']}." if field else f"{first['msg']}."
-    return JSONResponse(_body("invalid_request", message, None), status_code=400)
+    return JSONResponse(_body("invalid_request", describe(exc.errors()), None), status_code=400)
 
 
 # protocol §11.3: the code for each status the framework itself may raise
@@ -56,9 +64,16 @@ async def no_route(request: Request, exc: StarletteHTTPException) -> JSONRespons
         return JSONResponse(_body("invalid_request", message, None), status_code=400)
     fallback = "invalid_request" if exc.status_code < 500 else "internal_error"
     code = _CODES.get(exc.status_code, fallback)
-    return JSONResponse(_body(code, str(exc.detail), None), status_code=exc.status_code, headers=exc.headers)
+    return JSONResponse(
+        _body(code, str(exc.detail), None),
+        status_code=exc.status_code,
+        headers=exc.headers,
+    )
 
 
 async def internal(request: Request, exc: Exception) -> JSONResponse:
     log.exception("unhandled error method=%s path=%s", request.method, request.url.path)
-    return JSONResponse(_body("internal_error", "The service failed. Try again later.", None), status_code=500)
+    return JSONResponse(
+        _body("internal_error", "The service failed. Try again later.", None),
+        status_code=500,
+    )

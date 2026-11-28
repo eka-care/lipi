@@ -44,6 +44,8 @@ lipi/
 | `agents/` | calls echo; plain inputs in, plain outputs out | `core/` |
 | `api/` | validates the request (Pydantic), calls `store/` and `agents/`, builds the protocol object | `core/`, `store/`, `agents/` |
 
+Inside `api/`, one module may call another's `to_<object>()` builder: `sessions.py` uses `sources.to_source`, and `sources.py` checks requests against `discovery.to_discovery`. Routes are never called across modules.
+
 Three representations only: Pydantic request models in `api/`, dataclass rows in `store/`, protocol JSON built by one `to_<object>()` function per object in `api/`.
 
 No `services/`, `managers/`, `handlers/`, `utils/`.
@@ -165,3 +167,9 @@ Transcription runs inside the request in phase 1. Phase 2 moves it to a backgrou
     - `metadata` over 4 KB means more than 4096 bytes in its compact UTF-8 JSON form.
     - `client_session_id` is always present on the session, `null` when not given; it must be 1–50 characters.
     - Other HTTP errors raised by the framework keep their real status, with a §11 body and the code that §11.3 gives that status: 401 `authentication_failed`, 403 `forbidden`, 413 `payload_too_large`, 429 `rate_limited`, 503 `unavailable`. Any other 4xx gets `invalid_request`; any other status gets `internal_error`. 404 and 405 stay as in decision 19.
+26. Audio sources (Step 3):
+    - A source request that is JSON but malformed (missing `format`, wrong field types) answers `400 invalid_source`, the chapter's own code (§6.10). A body that is not JSON at all stays `invalid_request` (decision 19).
+    - Requests are checked against the discovery document itself (`to_discovery`), so what Lipi checks and what it advertises cannot drift apart.
+    - Store functions arrive with the step that first uses them: Step 3 has `insert_audio`, `get`, `list_for_session` and `count_for_session`; `set_status`, `append_warning` and `set_transcript` come in Steps 4–6.
+    - `GET /v1/sessions/{id}/sources` answers `{"sources": [...]}`; the protocol fixes no list shape.
+    - The limit check counts, then inserts, in two statements. Two parallel requests can both pass it. Accepted for phase 1.
